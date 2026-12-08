@@ -2,11 +2,37 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>KVITOK — Поиск рейса</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="description" content="KVITOK — поиск и покупка автобусных билетов онлайн по Беларуси: расписание, выбор места, оплата, QR-билет и возврат." />
+    <meta name="theme-color" content="#f6f3ea" />
+    <meta name="color-scheme" content="light dark" />
+    <title>KVITOK — автобусные билеты онлайн</title>
+
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="./icons/favicon-32.png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="KVITOK" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:title" content="KVITOK — автобусные билеты онлайн" />
+    <meta property="og:description" content="Найдите рейс, выберите место и получите QR-билет на телефон. Поиск, оплата и возврат онлайн." />
+    <meta property="og:image" content="./images/og-cover.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <link rel="preload" as="image" href="./images/hero-640.webp" type="image/webp" media="(max-width: 900px)" />
   </head>
   <body>
     <div id="root"></div>
+    <noscript>
+      <div style="max-width:640px;margin:40px auto;padding:24px;font-family:system-ui,sans-serif">
+        <h1>Для работы KVITOK нужен JavaScript</h1>
+        <p>Включите JavaScript в браузере или откройте приложение в современном браузере (Chrome, Firefox, Safari, Edge).</p>
+      </div>
+    </noscript>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

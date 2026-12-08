@@ -1,21 +1,64 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
-import App from "./App";
+import { beforeEach, describe, expect, test, vi } from "vitest";
+import App from "./App.jsx";
 
-test("меняет города местами и отображает рейсы при поиске", async () => {
-  render(<App />);
+vi.mock("./api/loaders.js", () => ({
+  loadTrips: vi.fn(async () => ({
+    items: [
+      {
+        id: 901,
+        from: "Мінск",
+        to: "Віцебск",
+        busNumber: "AK 1111-1",
+        busModel: "Mercedes-Benz Sprinter",
+        departure: new Date(Date.now() + 86400000).toISOString(),
+        arrival: new Date(Date.now() + 90000000).toISOString(),
+        status: "scheduled",
+        price: 31
+      }
+    ],
+    offline: false
+  })),
+  loadTripCatalog: vi.fn(async () => ({ items: [], offline: false })),
+  loadSeats: vi.fn(async () => ({ items: [], offline: false })),
+  loadTickets: vi.fn(async () => ({ items: [], offline: false })),
+  findTrip: vi.fn(() => null),
+  ticketsWithTrips: vi.fn(() => [])
+}));
 
-  const fromInput = screen.getByPlaceholderText(/Мінск/i);
-  const toInput = screen.getByPlaceholderText(/Віцебск/i);
+describe("KVITOK App", () => {
+  beforeEach(() => {
+    window.location.hash = "";
+    window.localStorage.clear();
+    window.sessionStorage.clear();
+  });
 
-  expect(fromInput.value).toBe("Мінск");
-  expect(toInput.value).toBe("Віцебск");
+  test("renders the landing page and swaps search cities", async () => {
+    render(<App />);
 
-  fireEvent.click(screen.getByRole("button", { name: /Поменять города местами/i }));
-  expect(fromInput.value).toBe("Віцебск");
-  expect(toInput.value).toBe("Мінск");
+    expect(screen.getByRole("heading", { level: 1, name: /Автобусные билеты/i })).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: /Найти рейсы/i }));
-  await waitFor(() => {
-    expect(screen.getByText(/Бэкенд недоступен/i)).toBeInTheDocument();
+    const from = screen.getByLabelText("Откуда");
+    const to = screen.getByLabelText("Куда");
+    expect(from.value).toBe("Мінск");
+    expect(to.value).toBe("Віцебск");
+
+    fireEvent.click(screen.getByRole("button", { name: /Поменять города местами/i }));
+    expect(from.value).toBe("Віцебск");
+    expect(to.value).toBe("Мінск");
+
+    await waitFor(() => expect(screen.getAllByText(/Мінск/).length).toBeGreaterThan(0));
+  });
+
+  test("navigates to results when the search form is submitted", async () => {
+    render(<App />);
+    fireEvent.submit(screen.getByTestId("search-form"));
+
+    await waitFor(() => {
+      expect(window.location.hash).toContain("#/trips");
+    });
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { level: 1, name: /Мінск — Віцебск/i })).toBeInTheDocument();
+    });
   });
 });
