@@ -4,8 +4,8 @@ import App from "./App";
 test("меняет города местами и отображает рейсы при поиске", async () => {
   render(<App />);
 
-  const fromInput = screen.getByLabelText(/Откуда/i);
-  const toInput = screen.getByLabelText(/Куда/i);
+  const fromInput = screen.getByPlaceholderText(/Мінск/i);
+  const toInput = screen.getByPlaceholderText(/Віцебск/i);
 
   expect(fromInput.value).toBe("Мінск");
   expect(toInput.value).toBe("Віцебск");

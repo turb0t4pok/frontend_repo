@@ -14,12 +14,14 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.16.0",
+    "globals": "^17.15.0",
     "jsdom": "^25.0.1",
     "vite": "^6.0.3",
-    "vitest": "^2.1.8"
+    "vitest": "^5.1.2"
   }
 }
