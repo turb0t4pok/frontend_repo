@@ -69,4 +69,4 @@ Best Practices, SEO). Отчёт: `../docs/screenshots/lighthouse-web.html`.
 ## Скриншоты
 
 `../docs/screenshots/web-*.png` — desktop, tablet, mobile, 320 px, тёмная тема,
-Chrome/Edge/Firefox/Safari, Swagger, Lighthouse.
+Chrome/Edge/Firefox/Safari, Swagger, Lighthouse
