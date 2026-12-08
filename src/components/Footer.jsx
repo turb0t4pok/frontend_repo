@@ -34,8 +34,8 @@ export default function Footer() {
 
         <div>
           <h3>Правила</h3>
-          <a href="#/help#refund">Возврат билета</a>
-          <a href="#/help#faq">Частые вопросы</a>
+          <a href="#/help">Возврат билета</a>
+          <a href="#/help">Частые вопросы</a>
           <p className="site-footer__note">Оплата в демо-режиме: реальные деньги не списываются.</p>
         </div>
       </div>
