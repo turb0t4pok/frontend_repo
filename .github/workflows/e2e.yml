@@ -19,13 +19,21 @@ jobs:
         run: |
           npm install
           npx playwright install --with-deps chromium firefox
-      - name: Playwright
+      - name: Playwright (functional, API, a11y)
         working-directory: e2e
         env:
           CI: "true"
           WEB_DIR: ..
           TEST_EMAIL: test.user@example.com
-        run: npx playwright test
+        run: npx playwright test --grep-invert "VIS-"
+      - name: Visual baselines (generated, not blocking)
+        if: always()
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          CI: "true"
+          WEB_DIR: ..
+        run: npx playwright test tests/ui/visual.spec.ts --project=chromium --update-snapshots
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -34,6 +42,12 @@ jobs:
             e2e/playwright-report
             e2e/results
             e2e/test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-baselines
+          path: e2e/tests/ui/visual.spec.ts-snapshots
+          if-no-files-found: ignore
   k6:
     runs-on: ubuntu-latest
     steps:

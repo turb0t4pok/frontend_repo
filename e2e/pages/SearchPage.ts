@@ -3,17 +3,16 @@ import { Locator } from '@playwright/test';
 import { TripsPage } from './TripsPage';
 
 export class SearchPage extends BasePage {
-  get from(): Locator { return this.page.getByLabel(/откуда/i); }
-  get to(): Locator { return this.page.getByLabel(/куда/i); }
-  get date(): Locator { return this.page.getByLabel(/дата|когда/i); }
-  get submit(): Locator { return this.page.getByRole('button', { name: /найти|поиск/i }); }
-  get popular(): Locator { return this.page.getByRole('link').filter({ hasText: /→|—|-/ }); }
+  private get form(): Locator { return this.page.getByTestId('search-form').first(); }
+  get from(): Locator { return this.form.locator('#search-from'); }
+  get to(): Locator { return this.form.locator('#search-to'); }
+  get date(): Locator { return this.form.locator('#search-date'); }
+  get submit(): Locator { return this.form.getByTestId('search-submit'); }
 
   async open(): Promise<this> { await this.goto('/'); return this; }
-  async search(from: string, to: string, date?: string): Promise<TripsPage> {
+  async search(from: string, to: string): Promise<TripsPage> {
     await this.from.fill(from);
     await this.to.fill(to);
-    if (date) await this.date.fill(date);
     await this.submit.click();
     return new TripsPage(this.page);
   }

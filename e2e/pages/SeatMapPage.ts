@@ -3,10 +3,9 @@ import { Locator } from '@playwright/test';
 import { CheckoutPage } from './CheckoutPage';
 
 export class SeatMapPage extends BasePage {
-  get freeSeats(): Locator { return this.page.getByRole('button', { name: /место/i }).and(this.page.locator(':not([disabled])')); }
-  get selectedSeats(): Locator { return this.page.locator('[aria-pressed="true"]'); }
-  get disabledSeats(): Locator { return this.page.getByRole('button', { name: /место/i }).and(this.page.locator('[disabled]')); }
-  get continueButton(): Locator { return this.page.getByRole('button', { name: /продолжить|оформить|далее/i }); }
+  get freeSeats(): Locator { return this.page.getByRole('button', { name: /Место \d+, свободно/ }); }
+  get selectedSeats(): Locator { return this.page.getByRole('button', { name: /Место \d+/, pressed: true }); }
+  get continueButton(): Locator { return this.page.getByRole('button', { name: /Перейти к оплате|Войти и продолжить/ }); }
 
   async selectFirstFreeSeat(): Promise<this> { await this.freeSeats.first().click(); return this; }
   async proceed(): Promise<CheckoutPage> {

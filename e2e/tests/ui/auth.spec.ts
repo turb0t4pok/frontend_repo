@@ -1,6 +1,9 @@
 import { test, expect } from '@playwright/test';
 import { LoginPage } from '../../pages/LoginPage';
+import { TicketsPage } from '../../pages/TicketsPage';
 import { BAD_EMAILS } from '../../fixtures/data';
+
+const EMAIL = process.env.TEST_EMAIL ?? 'test.user@example.com';
 
 test.describe('Регистрация и вход', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -13,10 +16,9 @@ test.describe('Регистрация и вход', () => {
 
   test('AUTH-02 успешный вход демо-пользователем', async ({ page }) => {
     const login = await new LoginPage(page).open();
-    await login.loginWith(process.env.TEST_EMAIL ?? 'test.user@example.com');
+    await login.loginWith(EMAIL);
     await expect(page).not.toHaveURL(/#\/login/);
-    const token = await page.evaluate(() => localStorage.getItem('kvitok.auth'));
-    expect(token).toBeTruthy();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('kvitok.auth'))).toBeTruthy();
   });
 
   for (const bad of BAD_EMAILS) {
@@ -27,17 +29,22 @@ test.describe('Регистрация и вход', () => {
     });
   }
 
-  test('AUTH-04 неавторизованного перенаправляет с /tickets на вход', async ({ page }) => {
-    await page.goto('/#/tickets');
-    await expect(page).toHaveURL(/#\/login/);
+  test('AUTH-04 гость на /tickets видит приглашение войти', async ({ page }) => {
+    const tickets = await new TicketsPage(page).open();
+    await expect(tickets.guestLoginLink).toBeVisible();
   });
 
   test('AUTH-05 выход очищает токен', async ({ page }) => {
     const login = await new LoginPage(page).open();
-    await login.loginWith(process.env.TEST_EMAIL ?? 'test.user@example.com');
-    await page.goto('/#/profile');
-    await page.getByRole('button', { name: /выйти|выход/i }).click();
-    const token = await page.evaluate(() => localStorage.getItem('kvitok.auth'));
-    expect(token).toBeNull();
+    await login.loginWith(EMAIL);
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('kvitok.auth'))).toBeTruthy();
+    await login.open();
+    await login.logout.click();
+    await expect.poll(() => page.evaluate(() => localStorage.getItem('kvitok.auth'))).toBeNull();
+  });
+
+  test('AUTH-06 гость на /checkout перенаправляется на вход', async ({ page }) => {
+    await page.goto('/#/checkout');
+    await expect(page).toHaveURL(/#\/login/);
   });
 });

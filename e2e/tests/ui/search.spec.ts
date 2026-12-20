@@ -3,6 +3,8 @@ import { SearchPage } from '../../pages/SearchPage';
 import { TripsPage } from '../../pages/TripsPage';
 import { ROUTE } from '../../fixtures/data';
 
+const q = `?from=${encodeURIComponent(ROUTE.from)}&to=${encodeURIComponent(ROUTE.to)}`;
+
 test.describe('Поиск, фильтры, сортировка', () => {
   test('SRCH-01 главная показывает форму поиска', async ({ page }) => {
     const s = await new SearchPage(page).open();
@@ -18,7 +20,7 @@ test.describe('Поиск, фильтры, сортировка', () => {
   });
 
   test('SRCH-03 в результатах есть хотя бы один рейс', async ({ page }) => {
-    const t = await new TripsPage(page).open(`?from=${encodeURIComponent(ROUTE.from)}&to=${encodeURIComponent(ROUTE.to)}`);
+    const t = await new TripsPage(page).open(q);
     await expect(t.cards.first()).toBeVisible();
   });
 
@@ -28,15 +30,15 @@ test.describe('Поиск, фильтры, сортировка', () => {
   });
 
   test('SRCH-05 фильтр по максимальной цене ограничивает результаты', async ({ page }) => {
-    const t = await new TripsPage(page).open(`?from=${encodeURIComponent(ROUTE.from)}&to=${encodeURIComponent(ROUTE.to)}&maxPrice=20`);
+    const t = await new TripsPage(page).open(`${q}&maxPrice=20`);
     await expect(t.cards.first().or(t.empty)).toBeVisible();
     for (const p of await t.prices()) expect(p).toBeLessThanOrEqual(20);
   });
 
   test('SRCH-06 сортировка по цене упорядочивает по возрастанию', async ({ page }) => {
-    const t = await new TripsPage(page).open(`?from=${encodeURIComponent(ROUTE.from)}&to=${encodeURIComponent(ROUTE.to)}`);
+    const t = await new TripsPage(page).open('');
     await expect(t.cards.first()).toBeVisible();
-    await t.sort.selectOption({ index: 1 });
+    await t.sortBy('price');
     const prices = await t.prices();
     expect(prices).toEqual([...prices].sort((a, b) => a - b));
   });
