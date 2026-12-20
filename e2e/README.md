@@ -21,3 +21,6 @@
 
 ## Переменные окружения
 BASE_URL, API_URL, TEST_EMAIL, TIMEOUT, CI, WEB_DIR (по умолчанию `..`), NO_WEBSERVER
+
+## CI
+GitHub Actions: .github/workflows/e2e.yml (lint, unit, Playwright, k6). Отчёт Playwright публикуется артефактом `playwright-report`.
