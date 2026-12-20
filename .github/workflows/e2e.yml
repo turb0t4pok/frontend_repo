@@ -1,0 +1,56 @@
+name: E2E tests
+on:
+  push:
+  pull_request:
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - name: Install e2e
+        working-directory: e2e
+        run: |
+          npm install
+          npx playwright install --with-deps chromium firefox
+      - name: Playwright (functional, API, a11y)
+        working-directory: e2e
+        env:
+          CI: "true"
+          WEB_DIR: ..
+          TEST_EMAIL: test.user@example.com
+        run: npx playwright test --grep-invert "VIS-"
+      - name: Visual baselines (generated, not blocking)
+        if: always()
+        continue-on-error: true
+        working-directory: e2e
+        env:
+          CI: "true"
+          WEB_DIR: ..
+        run: npx playwright test tests/ui/visual.spec.ts --project=chromium --update-snapshots
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: playwright-report
+          path: |
+            e2e/playwright-report
+            e2e/results
+            e2e/test-results
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-baselines
+          path: e2e/tests/ui/visual.spec.ts-snapshots
+          if-no-files-found: ignore
+  k6:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - run: k6 run k6/smoke.js
