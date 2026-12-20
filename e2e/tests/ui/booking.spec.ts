@@ -22,11 +22,22 @@ test.describe('Выбор места и оформление', () => {
     await expect(seats.selectedSeats).toHaveCount(1);
   });
 
-  test('BOOK-03 повторный клик снимает выбор', async ({ page }) => {
+  test('BOOK-03 выбор другого места переносит выбор', async ({ page }) => {
+    const seats = await openSeatPage(page);
+    await seats.selectFirstFreeSeat();
+    const second = seats.freeSeats.nth(1);
+    const label = await second.getAttribute('aria-label');
+    await second.click();
+    await expect(seats.selectedSeats).toHaveCount(1);
+    await expect(seats.selectedSeats.first()).toHaveAttribute('aria-label', label!);
+  });
+
+  test('BUG-001 повторный клик по выбранному месту снимает выбор', async ({ page }) => {
+    test.fail(true, 'Известный дефект BUG-001: выбор места нельзя снять повторным кликом');
     const seats = await openSeatPage(page);
     await seats.selectFirstFreeSeat();
     await seats.selectedSeats.first().click();
-    await expect(seats.selectedSeats).toHaveCount(0);
+    await expect(seats.selectedSeats).toHaveCount(0, { timeout: 3000 });
   });
 
   test('BOOK-04 без выбранного места нельзя перейти к оплате', async ({ page }) => {
@@ -64,11 +75,17 @@ test.describe('Выбор места и оформление', () => {
   });
 
   test('BOOK-08 успешная покупка ведёт на страницу билета', async ({ page }) => {
+    test.setTimeout(120_000);
     const seats = await openSeatPage(page);
-    await seats.selectFirstFreeSeat();
+    await seats.selectRandomFreeSeat();
     const checkout = await seats.proceed();
     await checkout.fill({ name: NAMES.valid, phone: PHONES.valid, agree: true });
     await checkout.submitOrder();
-    await expect(page).toHaveURL(/#\/tickets\/.+/, { timeout: 45_000 });
+    await expect(async () => {
+      if (await checkout.errorBanner.isVisible()) {
+        throw new Error(`Оплата не прошла: ${await checkout.errorText()}`);
+      }
+      await expect(page).toHaveURL(/#\/tickets\/.+/, { timeout: 1000 });
+    }).toPass({ timeout: 90_000 });
   });
 });

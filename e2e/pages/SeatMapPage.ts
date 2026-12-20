@@ -8,6 +8,11 @@ export class SeatMapPage extends BasePage {
   get continueButton(): Locator { return this.page.getByRole('button', { name: /Перейти к оплате|Войти и продолжить/ }); }
 
   async selectFirstFreeSeat(): Promise<this> { await this.freeSeats.first().click(); return this; }
+  async selectRandomFreeSeat(): Promise<this> {
+    const count = await this.freeSeats.count();
+    await this.freeSeats.nth(Math.floor(Math.random() * count)).click();
+    return this;
+  }
   async proceed(): Promise<CheckoutPage> {
     await this.continueButton.click();
     return new CheckoutPage(this.page);

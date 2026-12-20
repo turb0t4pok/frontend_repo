@@ -1,9 +1,16 @@
 import { test, expect } from '@playwright/test';
 import { LoginPage } from '../../pages/LoginPage';
+import { ProfilePage } from '../../pages/ProfilePage';
 import { TicketsPage } from '../../pages/TicketsPage';
 import { BAD_EMAILS } from '../../fixtures/data';
 
 const EMAIL = process.env.TEST_EMAIL ?? 'test.user@example.com';
+const hasToken = (page: import('@playwright/test').Page) =>
+  page.evaluate(() => {
+    const raw = localStorage.getItem('kvitok.auth');
+    if (!raw) return false;
+    try { return Boolean(JSON.parse(raw)?.token); } catch { return true; }
+  });
 
 test.describe('Регистрация и вход', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
@@ -18,7 +25,7 @@ test.describe('Регистрация и вход', () => {
     const login = await new LoginPage(page).open();
     await login.loginWith(EMAIL);
     await expect(page).not.toHaveURL(/#\/login/);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('kvitok.auth'))).toBeTruthy();
+    await expect.poll(() => hasToken(page)).toBe(true);
   });
 
   for (const bad of BAD_EMAILS) {
@@ -34,13 +41,13 @@ test.describe('Регистрация и вход', () => {
     await expect(tickets.guestLoginLink).toBeVisible();
   });
 
-  test('AUTH-05 выход очищает токен', async ({ page }) => {
+  test('AUTH-05 выход из профиля очищает токен', async ({ page }) => {
     const login = await new LoginPage(page).open();
     await login.loginWith(EMAIL);
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('kvitok.auth'))).toBeTruthy();
-    await login.open();
-    await login.logout.click();
-    await expect.poll(() => page.evaluate(() => localStorage.getItem('kvitok.auth'))).toBeNull();
+    await expect.poll(() => hasToken(page)).toBe(true);
+    const profile = await new ProfilePage(page).open();
+    await profile.logout.click();
+    await expect.poll(() => hasToken(page)).toBe(false);
   });
 
   test('AUTH-06 гость на /checkout перенаправляется на вход', async ({ page }) => {
