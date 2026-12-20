@@ -74,9 +74,13 @@ test.describe('Выбор места и оформление', () => {
     expect(dialogs).toBe(0);
   });
 
-  test('BOOK-08 успешная покупка ведёт на страницу билета', async ({ page }) => {
+  test('BOOK-08 успешная покупка реального рейса ведёт на страницу билета', async ({ page }) => {
     test.setTimeout(120_000);
-    const seats = await openSeatPage(page);
+    const trips = await new TripsPage(page).open('');
+    await expect(trips.cards.first()).toBeVisible();
+    test.skip((await trips.realCards.count()) === 0, 'В API нет предстоящих рейсов: приложение показывает только демо-рейсы');
+    const seats = await trips.openFirstReal();
+    await expect(seats.freeSeats.first()).toBeVisible();
     await seats.selectRandomFreeSeat();
     const checkout = await seats.proceed();
     await checkout.fill({ name: NAMES.valid, phone: PHONES.valid, agree: true });
@@ -87,5 +91,20 @@ test.describe('Выбор места и оформление', () => {
       }
       await expect(page).toHaveURL(/#\/tickets\/.+/, { timeout: 1000 });
     }).toPass({ timeout: 90_000 });
+  });
+
+  test('BUG-002 демо-рейс можно купить без ошибки «Рейс не найден»', async ({ page }) => {
+    test.fail(true, 'Известный дефект BUG-002: демо-рейс предлагается к покупке, но заказ отклоняется API');
+    test.setTimeout(90_000);
+    const trips = await new TripsPage(page).open('');
+    await expect(trips.cards.first()).toBeVisible();
+    test.skip((await trips.demoCards.count()) === 0, 'Демо-рейсов нет: используются реальные данные');
+    const seats = await trips.openFirstDemo();
+    await expect(seats.freeSeats.first()).toBeVisible();
+    await seats.selectRandomFreeSeat();
+    const checkout = await seats.proceed();
+    await checkout.fill({ name: NAMES.valid, phone: PHONES.valid, agree: true });
+    await checkout.submitOrder();
+    await expect(page).toHaveURL(/#\/tickets\/.+/, { timeout: 15_000 });
   });
 });
