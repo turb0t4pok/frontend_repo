@@ -14,13 +14,14 @@ services:
       start_period: 30s
   e2e:
     build: ./e2e
+    network_mode: "service:web"
     depends_on:
       web:
         condition: service_healthy
     environment:
       CI: "true"
       NO_WEBSERVER: "1"
-      BASE_URL: http://web:5173
+      BASE_URL: http://localhost:5173
       API_URL: https://hci-10-backend-api-group-2.onrender.com
       TEST_EMAIL: test.user@example.com
     command: npx playwright test --project=chromium --project=firefox --grep-invert VIS-

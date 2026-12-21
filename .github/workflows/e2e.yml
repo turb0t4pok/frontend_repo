@@ -50,7 +50,7 @@ jobs:
         working-directory: e2e
         run: |
           npm install
-          npx playwright install --with-deps ${{ matrix.project == 'mobile-chrome' && 'chromium' || matrix.project }}
+          npx playwright install --with-deps chromium ${{ (matrix.project == 'firefox' || matrix.project == 'webkit') && matrix.project || '' }}
       - name: Playwright (${{ matrix.project }})
         working-directory: e2e
         env:
