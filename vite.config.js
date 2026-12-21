@@ -6,7 +6,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     port: 5173,
-    host: true
+    host: true,
+    allowedHosts: true
   },
   preview: {
     port: 4173,
@@ -16,6 +17,12 @@ export default defineConfig({
     environment: "jsdom",
     globals: true,
     setupFiles: "./src/setupTests.js",
-    exclude: ["e2e/**", "node_modules/**", "dist/**"]
+    exclude: ["e2e/**", "node_modules/**", "dist/**"],
+    coverage: {
+      provider: "v8",
+      reporter: ["text", "html", "json-summary"],
+      include: ["src/utils/**/*.js"],
+      exclude: ["src/**/*.test.js", "src/setupTests.js"]
+    }
   }
 });

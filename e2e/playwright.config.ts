@@ -4,6 +4,8 @@ import 'dotenv/config';
 const isCI = !!process.env.CI;
 const baseURL = process.env.BASE_URL ?? 'http://localhost:5173';
 const timeout = Number(process.env.TIMEOUT ?? 15000);
+const desktop = { width: 1440, height: 900 };
+const storageState = '.auth/user.json';
 
 export default defineConfig({
   testDir: './tests',
@@ -30,13 +32,26 @@ export default defineConfig({
     {
       name: 'chromium',
       testDir: './tests/ui',
-      use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 }, storageState: '.auth/user.json' },
+      use: { ...devices['Desktop Chrome'], viewport: desktop, storageState },
       dependencies: ['setup'],
     },
     {
       name: 'firefox',
       testDir: './tests/ui',
-      use: { ...devices['Desktop Firefox'], viewport: { width: 1440, height: 900 }, storageState: '.auth/user.json' },
+      use: { ...devices['Desktop Firefox'], viewport: desktop, storageState },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'webkit',
+      testDir: './tests/ui',
+      use: { ...devices['Desktop Safari'], viewport: desktop, storageState },
+      dependencies: ['setup'],
+    },
+    {
+      name: 'mobile-chrome',
+      testDir: './tests/ui',
+      testMatch: /(responsive|a11y)\.spec\.ts/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 375, height: 812 }, storageState },
       dependencies: ['setup'],
     },
     {
