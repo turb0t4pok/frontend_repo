@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import * as api from "../api/kvitok.js";
+import { createLocalSession, isLocalToken, isNetworkError } from "../api/local.js";
 import { getAuth, setAuth as persistAuth } from "../utils/storage.js";
 
 const AuthContext = createContext(null);
@@ -11,7 +12,7 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     let cancelled = false;
     const stored = getAuth();
-    if (!stored?.token) {
+    if (!stored?.token || isLocalToken(stored.token)) {
       setChecking(false);
       return () => { cancelled = true; };
     }
@@ -36,7 +37,13 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signIn = useCallback(async (email) => {
-    const response = await api.login(email);
+    let response;
+    try {
+      response = await api.login(email);
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      response = createLocalSession({ email });
+    }
     const next = { token: response.access_token, user: response.user };
     persistAuth(next);
     setAuth(next);
@@ -44,8 +51,21 @@ export function AuthProvider({ children }) {
   }, []);
 
   const signUp = useCallback(async (payload) => {
-    await api.register(payload);
-    return signIn(payload.email);
+    try {
+      await api.register(payload);
+      return await signIn(payload.email);
+    } catch (error) {
+      if (!isNetworkError(error)) throw error;
+      const response = createLocalSession({
+        email: payload.email,
+        name: payload.name,
+        phone: payload.phone
+      });
+      const next = { token: response.access_token, user: response.user };
+      persistAuth(next);
+      setAuth(next);
+      return next;
+    }
   }, [signIn]);
 
   const signOut = useCallback(() => {

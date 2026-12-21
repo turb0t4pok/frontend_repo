@@ -6,6 +6,8 @@ import { useBooking } from "../context/BookingContext.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import * as api from "../api/kvitok.js";
+import { loadTickets } from "../api/loaders.js";
+import { createLocalTicket, isFallbackError, isLocalToken } from "../api/local.js";
 import { cacheSet, writeSession } from "../utils/storage.js";
 import { navigate, useDocumentTitle } from "../hooks/useHashRoute.js";
 import { formatDate, formatDuration, formatPrice, formatTime } from "../utils/format.js";
@@ -62,8 +64,8 @@ export default function CheckoutPage() {
 
   const finish = async (ticketId) => {
     try {
-      const tickets = await api.getTickets(token);
-      cacheSet("tickets", tickets);
+      const { items } = await loadTickets(token);
+      cacheSet("tickets", items);
     } catch {
       /* ticket page will load from API again */
     }
@@ -71,9 +73,31 @@ export default function CheckoutPage() {
     navigate(`/tickets/${ticketId}?new=1`);
   };
 
+  const payLocally = () => createLocalTicket({
+    trip,
+    seat,
+    method,
+    user,
+    passenger: { name: form.name, phone: form.phone }
+  });
+
+  const completeLocalPayment = async () => {
+    setStatus("paying");
+    setMessage("Проводим демонстрационную оплату…");
+    const ticket = payLocally();
+    setStatus("done");
+    setMessage("Готово! Билет оформлен и сохранён на устройстве.");
+    push("Оплата прошла успешно. Билет сохранён", "success");
+    await finish(ticket.id);
+  };
+
   const pay = async (existingOrder = null) => {
     let current = existingOrder;
     try {
+      if (isLocalToken(token)) {
+        await completeLocalPayment();
+        return;
+      }
       if (!current) {
         setStatus("creating");
         setMessage("Создаём заказ и закрепляем место…");
@@ -90,11 +114,22 @@ export default function CheckoutPage() {
       if (ticketId) {
         await finish(ticketId);
       } else {
-        const tickets = await api.getTickets(token);
+        const { items: tickets } = await loadTickets(token);
         const found = tickets.find((item) => item.orderId === current.id);
         await finish(found?.id ?? "latest");
       }
     } catch (error) {
+      if (isFallbackError(error)) {
+        try {
+          writeSession("kvitok.lastOrder", null);
+          await completeLocalPayment();
+          return;
+        } catch (localError) {
+          setStatus("error");
+          setMessage(localError.message || "Не удалось сохранить билет. Попробуйте ещё раз.");
+          return;
+        }
+      }
       setStatus("error");
       if (error.status === 409) {
         setMessage("Это место только что заняли. Вернитесь и выберите другое.");

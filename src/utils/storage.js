@@ -2,6 +2,7 @@ const KEYS = {
   auth: "kvitok.auth",
   theme: "kvitok.theme",
   booking: "kvitok.booking",
+  localTickets: "kvitok.localTickets",
   cache: (name) => `kvitok.cache.${name}`,
   lastSync: "kvitok.lastSync"
 };

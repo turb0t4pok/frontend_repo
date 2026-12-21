@@ -4,6 +4,7 @@ import { loadTickets, loadTripCatalog, findTrip } from "../api/loaders.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useToast } from "../context/ToastContext.jsx";
 import * as api from "../api/kvitok.js";
+import { isLocalTicket, localRefundQuote, refundLocalTicket } from "../api/local.js";
 import { cacheSet } from "../utils/storage.js";
 import StatusBanner from "../components/StatusBanner.jsx";
 import EmptyState from "../components/EmptyState.jsx";
@@ -40,7 +41,7 @@ export default function TicketPage({ route }) {
 
   const ticket = data?.tickets?.find((item) => String(item.id) === String(ticketId)) ??
     (ticketId === "latest" ? data?.tickets?.[0] : null);
-  const trip = ticket && data ? findTrip(data.trips, ticket.tripId) : null;
+  const trip = ticket && data ? (findTrip(data.trips, ticket.tripId) ?? ticket.trip ?? null) : null;
 
   useDocumentTitle(ticket ? `Билет ${ticket.qr}` : "Билет");
 
@@ -55,7 +56,9 @@ export default function TicketPage({ route }) {
     setQuote(null);
     setQuoteError("");
     try {
-      const result = await api.getRefundQuote(ticket.id, token);
+      const result = isLocalTicket(ticket)
+        ? localRefundQuote(ticket)
+        : await api.getRefundQuote(ticket.id, token);
       setQuote(result);
     } catch (requestError) {
       setQuoteError(requestError.message);
@@ -65,7 +68,11 @@ export default function TicketPage({ route }) {
   const confirmRefund = async () => {
     setRefunding(true);
     try {
-      await api.refundTicket(ticket.id, token);
+      if (isLocalTicket(ticket)) {
+        refundLocalTicket(ticket.id);
+      } else {
+        await api.refundTicket(ticket.id, token);
+      }
       const updated = data.tickets.map((item) => item.id === ticket.id ? { ...item, status: "refunded" } : item);
       setData((current) => ({ ...current, tickets: updated }));
       cacheSet("tickets", updated);
