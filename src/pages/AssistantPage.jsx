@@ -8,6 +8,7 @@ import { parseAssistantMessage, QUICK_PROMPTS } from "../utils/assistant.js";
 import { dateKey, formatDate, formatPrice, formatTime, isPast, plural, statusLabel } from "../utils/format.js";
 import { useDocumentTitle } from "../hooks/useHashRoute.js";
 import { getRefundQuote } from "../api/kvitok.js";
+import { clearAiConfig, getAiConfig, isAiEnabled, runAiAssistant, saveAiConfig } from "../api/ai.js";
 
 let messageId = 0;
 const nextId = () => (messageId += 1);
@@ -24,6 +25,12 @@ export default function AssistantPage() {
   const [messages, setMessages] = useState([WELCOME]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [aiConfig, setAiConfig] = useState(getAiConfig);
+  const [aiForm, setAiForm] = useState(() => {
+    const config = getAiConfig();
+    return { apiUrl: config.apiUrl, model: config.model, apiKey: config.apiKey };
+  });
+  const aiEnabled = isAiEnabled(aiConfig);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
 
@@ -112,31 +119,80 @@ export default function AssistantPage() {
     }
   };
 
+  const answerWithRules = async (parsed) => {
+    if (parsed.intent === "greeting") {
+      reply(`Здравствуйте${user?.name ? `, ${user.name.split(" ")[0]}` : ""}! Напишите направление и дату — например, «Мінск — Віцебск завтра». Или выберите подсказку ниже.`);
+    } else if (parsed.intent === "help" || parsed.intent === "empty") {
+      reply("Я умею: искать рейсы по направлению и цене, показывать свободные места, открывать ваши билеты и считать возврат. Попробуйте: «Найди рейс Мінск — Брэст до 30 BYN».");
+    } else if (parsed.intent === "refund-policy") {
+      reply("Правила возврата KVITOK: за 24 часа и более до отправления — 100% стоимости; от 3 до 24 часов — 50%; менее чем за 3 часа и после отправления — возврат недоступен. Сумма и удержание показываются до подтверждения.");
+    } else if (parsed.intent === "tickets") {
+      await handleTickets();
+    } else if (parsed.intent === "seats") {
+      await handleSeats(parsed.tripId);
+    } else if (parsed.intent === "refund-quote") {
+      await handleRefundQuote(parsed.ticketId);
+    } else if (parsed.intent === "search") {
+      await handleSearch(parsed);
+    } else {
+      reply("Пока не понял запрос. Уточните направление и дату, например: «Мінск — Віцебск на завтра». Или спросите про возврат и свободные места.");
+    }
+  };
+
+  const submitAiConfig = (event) => {
+    event.preventDefault();
+    const next = saveAiConfig(aiForm);
+    setAiConfig(next);
+    setAiForm({ apiUrl: next.apiUrl, model: next.model, apiKey: next.apiKey });
+    reply(isAiEnabled(next)
+      ? `AI-модель подключена: ${next.model}. Теперь отвечает языковая модель с доступом к данным KVITOK.`
+      : "AI-модель отключена — отвечает встроенный помощник на правилах.");
+  };
+
+  const resetAiConfig = () => {
+    const next = clearAiConfig();
+    setAiConfig(next);
+    setAiForm({ apiUrl: "", model: next.model, apiKey: "" });
+    reply("AI-модель отключена — отвечает встроенный помощник на правилах.");
+  };
+
   const send = async (raw) => {
     const text = (raw ?? input).trim();
     if (!text || busy) return;
     setInput("");
+    const history = messages
+      .filter((message) => (message.role === "user" || message.role === "bot") && message.text)
+      .slice(-8)
+      .map((message) => ({ role: message.role === "user" ? "user" : "assistant", content: message.text }));
     append({ role: "user", text });
     setBusy(true);
     const parsed = parseAssistantMessage(text);
     try {
-      if (parsed.intent === "greeting") {
-        reply(`Здравствуйте${user?.name ? `, ${user.name.split(" ")[0]}` : ""}! Напишите направление и дату — например, «Мінск — Віцебск завтра». Или выберите подсказку ниже.`);
-      } else if (parsed.intent === "help" || parsed.intent === "empty") {
-        reply("Я умею: искать рейсы по направлению и цене, показывать свободные места, открывать ваши билеты и считать возврат. Попробуйте: «Найди рейс Мінск — Брэст до 30 BYN».");
-      } else if (parsed.intent === "refund-policy") {
-        reply("Правила возврата KVITOK: за 24 часа и более до отправления — 100% стоимости; от 3 до 24 часов — 50%; менее чем за 3 часа и после отправления — возврат недоступен. Сумма и удержание показываются до подтверждения.");
-      } else if (parsed.intent === "tickets") {
-        await handleTickets();
-      } else if (parsed.intent === "seats") {
-        await handleSeats(parsed.tripId);
-      } else if (parsed.intent === "refund-quote") {
-        await handleRefundQuote(parsed.ticketId);
-      } else if (parsed.intent === "search") {
-        await handleSearch(parsed);
-      } else {
-        reply("Пока не понял запрос. Уточните направление и дату, например: «Мінск — Віцебск на завтра». Или спросите про возврат и свободные места.");
+      if (isAiEnabled(aiConfig)) {
+        try {
+          const result = await runAiAssistant({
+            text,
+            history,
+            token,
+            isAuthenticated,
+            user,
+            config: aiConfig
+          });
+          const calls = result.toolCalls ?? [];
+          const link = calls.includes("get_my_tickets") || calls.includes("get_refund_quote")
+            ? { href: "#/tickets", label: "Открыть билеты" }
+            : undefined;
+          reply(result.text, {
+            trips: result.trips?.length ? result.trips : undefined,
+            offline: result.offline || undefined,
+            link
+          });
+          return;
+        } catch (error) {
+          reply(`AI-модель недоступна: ${error.message}. Отвечаю встроенным помощником.`);
+        }
       }
+      await answerWithRules(parsed);
     } catch (error) {
       reply(`Что-то пошло не так: ${error.message}. Попробуйте ещё раз.`);
     } finally {
@@ -149,16 +205,16 @@ export default function AssistantPage() {
     <div className="page page--assistant">
       <div className="container assistant-layout">
         <aside className="assistant-info">
-          <span className="eyebrow"><Icon name="sparkles" size={15} /> MCP-инструменты</span>
+          <span className="eyebrow"><Icon name="sparkles" size={15} /> LLM + function calling</span>
           <h1>AI-помощник KVITOK</h1>
-          <p>Помощник работает на реальных данных API: ищет рейсы, проверяет места, считает возврат. Те же операции доступны AI-агентам через MCP-сервер проекта.</p>
+          <p>Помощник подключается к OpenAI-совместимой языковой модели и вызывает инструменты проекта: поиск рейсов, проверку мест, билеты и расчёт возврата. Без настроенного ключа работает встроенный режим на правилах.</p>
           <div className="assistant-tools">
             <div><Icon name="search" size={18} /><span><strong>search_trips</strong> — поиск рейсов</span></div>
             <div><Icon name="seat" size={18} /><span><strong>get_seat_map</strong> — схема мест</span></div>
-            <div><Icon name="ticket" size={18} /><span><strong>get_tickets</strong> — билеты пользователя</span></div>
+            <div><Icon name="ticket" size={18} /><span><strong>get_my_tickets</strong> — билеты пользователя</span></div>
             <div><Icon name="refund" size={18} /><span><strong>get_refund_quote</strong> — расчёт возврата</span></div>
           </div>
-          <p className="assistant-info__note"><Icon name="shield" size={15} /> Не передавайте пароли и платёжные данные. Демо-оплата не списывает деньги.</p>
+          <p className="assistant-info__note"><Icon name="shield" size={15} /> API-ключ хранится только в этом браузере (localStorage). Для продакшена используйте серверный прокси. Не передавайте пароли и платёжные данные.</p>
         </aside>
 
         <section className="chat card" aria-label="Чат с AI-помощником">
@@ -166,10 +222,55 @@ export default function AssistantPage() {
             <span className="chat__avatar"><Icon name="sparkles" size={20} /></span>
             <div>
               <strong>KVITOK Assistant</strong>
-              <span><i className="online-dot" /> онлайн · отвечает по данным API</span>
+              <span><i className="online-dot" /> {aiEnabled ? `LLM · ${aiConfig.model}` : "демо-режим · правила + API"}</span>
             </div>
-            <span className="badge badge--muted">MCP</span>
+            <span className="badge badge--muted">{aiEnabled ? "AI" : "demo"}</span>
           </header>
+
+          <details className="ai-config">
+            <summary><Icon name="settings" size={14} /> {aiEnabled ? "Настройки AI" : "Подключить AI-модель"}</summary>
+            <form className="ai-config__form" onSubmit={submitAiConfig}>
+              <div className="field">
+                <label htmlFor="ai-url">API URL (OpenAI-совместимый)</label>
+                <input
+                  id="ai-url"
+                  className="input"
+                  value={aiForm.apiUrl}
+                  onChange={(event) => setAiForm({ ...aiForm, apiUrl: event.target.value })}
+                  placeholder="https://api.openai.com/v1"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="ai-model">Модель</label>
+                <input
+                  id="ai-model"
+                  className="input"
+                  value={aiForm.model}
+                  onChange={(event) => setAiForm({ ...aiForm, model: event.target.value })}
+                  placeholder="gpt-4o-mini"
+                  autoComplete="off"
+                />
+              </div>
+              <div className="field">
+                <label htmlFor="ai-key">API-ключ</label>
+                <input
+                  id="ai-key"
+                  className="input"
+                  type="password"
+                  value={aiForm.apiKey}
+                  onChange={(event) => setAiForm({ ...aiForm, apiKey: event.target.value })}
+                  placeholder="sk-..."
+                  autoComplete="off"
+                />
+              </div>
+              <p className="field__hint">OpenAI, OpenRouter, Ollama или другой совместимый endpoint. Ключ хранится только в браузере. Без ключа/URL отвечает встроенный помощник на правилах.</p>
+              <div className="actions">
+                <button type="submit" className="btn btn--sm btn--primary">Сохранить</button>
+                {aiEnabled && <button type="button" className="btn btn--sm btn--ghost" onClick={resetAiConfig}>Отключить AI</button>}
+              </div>
+            </form>
+          </details>
 
           <div className="chat__messages" ref={scrollRef} role="log" aria-live="polite" aria-label="Сообщения помощника">
             {messages.map((message) => (
@@ -217,7 +318,9 @@ export default function AssistantPage() {
               <Icon name="arrowRight" size={19} />
             </button>
           </form>
-          <p className="chat__disclaimer">Помощник использует правила и API проекта, а не внешнюю языковую модель. Ответы можно проверить в исходном коде MCP-сервера.</p>
+          <p className="chat__disclaimer">{aiEnabled
+            ? "Ответы генерирует подключённая языковая модель через function calling; фактические данные о рейсах, местах и билетах берутся из API KVITOK."
+            : "Демо-режим: помощник работает на встроенных правилах и данных API. Подключите LLM в настройках выше для свободного диалога."}</p>
         </section>
       </div>
     </div>
