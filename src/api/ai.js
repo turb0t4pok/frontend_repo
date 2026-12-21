@@ -7,6 +7,47 @@ const CONFIG_KEY = "kvitok.aiConfig";
 const DEFAULT_MODEL = "gpt-4o-mini";
 const REFUND_POLICY = "Правила возврата KVITOK: 100% при возврате за 24 часа и более до отправления; 50% — от 3 до 24 часов; 0% — менее чем за 3 часа и после отправления. Перед возвратом покажите расчёт (процент, сумму и удержание) и предупредите, что возврат оформляется на странице билета после подтверждения.";
 
+export const AI_PRESETS = [
+  { id: "deepseek", label: "DeepSeek", apiUrl: "https://api.deepseek.com", model: "deepseek-chat" },
+  { id: "openai", label: "OpenAI", apiUrl: "https://api.openai.com/v1", model: "gpt-4o-mini" },
+  { id: "openrouter", label: "OpenRouter", apiUrl: "https://openrouter.ai/api/v1", model: "deepseek/deepseek-chat" },
+  { id: "ollama", label: "Ollama", apiUrl: "http://localhost:11434/v1", model: "llama3.2" }
+];
+
+function normalizeApiUrl(value) {
+  const url = String(value ?? "").trim();
+  if (!url) return "";
+  return /^https?:\/\//i.test(url) ? url : `https://${url}`;
+}
+
+function normalizeApiKey(value) {
+  return String(value ?? "").trim().replace(/^Bearer\s+/i, "").trim();
+}
+
+function applyProviderModel(apiUrl, model) {
+  const chosen = String(model ?? "").trim();
+  if (/deepseek\.com/i.test(apiUrl)) {
+    if (!chosen || chosen === DEFAULT_MODEL || /^deepseek$/i.test(chosen) || /^deepseek-v\d[\w.-]*$/i.test(chosen) || /reasoner|r1/i.test(chosen)) {
+      return "deepseek-chat";
+    }
+  }
+  if (/openrouter\.ai/i.test(apiUrl) && (!chosen || chosen === DEFAULT_MODEL)) {
+    return "openai/gpt-4o-mini";
+  }
+  return chosen || DEFAULT_MODEL;
+}
+
+export function suggestAiModel(apiUrl, model) {
+  return applyProviderModel(normalizeApiUrl(apiUrl), model);
+}
+
+function normalizeConfig({ apiUrl, apiKey, model } = {}) {
+  const key = normalizeApiKey(apiKey);
+  let url = normalizeApiUrl(apiUrl);
+  if (!url && key) url = "https://api.openai.com/v1";
+  return { apiUrl: url, apiKey: key, model: applyProviderModel(url, model) };
+}
+
 function safeStorageGet(key) {
   try {
     return typeof window !== "undefined" ? window.localStorage.getItem(key) : null;
@@ -38,11 +79,10 @@ function readStoredConfig() {
 export function getAiConfig() {
   const stored = readStoredConfig();
   const env = import.meta.env ?? {};
-  let apiUrl = String(stored.apiUrl ?? env.VITE_AI_API_URL ?? "").trim();
-  const apiKey = String(stored.apiKey ?? env.VITE_AI_API_KEY ?? "").trim();
-  const model = String(stored.model ?? env.VITE_AI_MODEL ?? DEFAULT_MODEL).trim() || DEFAULT_MODEL;
-  if (!apiUrl && apiKey) apiUrl = "https://api.openai.com/v1";
-  return { apiUrl, apiKey, model };
+  const apiUrl = String(stored.apiUrl ?? "").trim() || String(env.VITE_AI_API_URL ?? "").trim();
+  const apiKey = String(stored.apiKey ?? "").trim() || String(env.VITE_AI_API_KEY ?? "").trim();
+  const model = String(stored.model ?? "").trim() || String(env.VITE_AI_MODEL ?? "").trim() || DEFAULT_MODEL;
+  return normalizeConfig({ apiUrl, apiKey, model });
 }
 
 export function saveAiConfig(config) {
@@ -50,11 +90,11 @@ export function saveAiConfig(config) {
     safeStorageSet(CONFIG_KEY, null);
     return getAiConfig();
   }
-  const next = {
-    apiUrl: String(config.apiUrl ?? "").trim(),
-    apiKey: String(config.apiKey ?? "").trim(),
-    model: String(config.model ?? DEFAULT_MODEL).trim() || DEFAULT_MODEL
-  };
+  const next = normalizeConfig(config);
+  if (!next.apiUrl && !next.apiKey) {
+    safeStorageSet(CONFIG_KEY, null);
+    return getAiConfig();
+  }
   safeStorageSet(CONFIG_KEY, JSON.stringify(next));
   return getAiConfig();
 }
@@ -299,8 +339,18 @@ async function postCompletion(config, body, signal) {
       data = null;
     }
     if (!response.ok) {
-      const detail = data?.error?.message || data?.message || data?.detail || text || `HTTP ${response.status}`;
-      const error = new Error(`AI API: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+      const detailRaw = data?.error?.message || data?.message || data?.detail || text || `HTTP ${response.status}`;
+      const detail = typeof detailRaw === "string" ? detailRaw : JSON.stringify(detailRaw);
+      let prefix = `AI API (${response.status})`;
+      if (response.status === 401 || response.status === 403) prefix = `Неверный API-ключ или нет доступа (${response.status})`;
+      else if (response.status === 402) prefix = `Закончились средства или лимит ключа (${response.status})`;
+      else if (response.status === 404) prefix = `Endpoint не найден (404): проверьте API URL ${completionsEndpoint(config.apiUrl)}`;
+      else if (response.status === 400) prefix = `AI API отклонил запрос (400), проверьте модель «${config.model}» и URL`;
+      else if (response.status === 429) prefix = `Слишком много запросов или закончилась квота (429)`;
+      const hint = /deepseek\.com/i.test(config.apiUrl) && /deepseek/i.test(detail) && config.model !== "deepseek-chat"
+        ? " Для DeepSeek используйте модель deepseek-chat."
+        : "";
+      const error = new Error(`${prefix}: ${detail}${hint}`);
       error.status = response.status;
       throw error;
     }
@@ -311,11 +361,40 @@ async function postCompletion(config, body, signal) {
       timeoutError.status = 0;
       throw timeoutError;
     }
+    if (error instanceof TypeError) {
+      const networkError = new Error(`Не удалось связаться с AI API (${completionsEndpoint(config.apiUrl)}). Проверьте URL, интернет и доступность CORS.`);
+      networkError.status = 0;
+      networkError.cause = error;
+      throw networkError;
+    }
     throw error;
   } finally {
     clearTimeout(timer);
     if (signal) signal.removeEventListener("abort", onAbort);
   }
+}
+
+export async function testAiConnection(config = getAiConfig(), { signal } = {}) {
+  const normalized = normalizeConfig(config);
+  if (!normalized.apiUrl) {
+    const error = new Error("Укажите API URL модели");
+    error.code = "AI_NOT_CONFIGURED";
+    throw error;
+  }
+  const data = await postCompletion(normalized, {
+    model: normalized.model,
+    messages: [{ role: "user", content: "Ответь одним словом: OK" }],
+    max_tokens: 8,
+    temperature: 0,
+    stream: false
+  }, signal);
+  const reply = data?.choices?.[0]?.message?.content;
+  return {
+    ok: true,
+    model: data?.model || normalized.model,
+    reply: typeof reply === "string" ? reply.trim() : "",
+    config: normalized
+  };
 }
 
 export async function runAiAssistant({
@@ -353,12 +432,15 @@ export async function runAiAssistant({
       stream: false
     }, signal);
     const choice = data?.choices?.[0]?.message;
-    if (!choice) throw new Error("AI вернул пустой ответ");
+    if (!choice) {
+      const detail = data?.error?.message || data?.message;
+      throw new Error(detail ? `AI API: ${typeof detail === "string" ? detail : JSON.stringify(detail)}` : "AI вернул пустой ответ");
+    }
 
     if (Array.isArray(choice.tool_calls) && choice.tool_calls.length) {
       messages.push({
         role: "assistant",
-        content: choice.content ?? null,
+        content: choice.content ?? "",
         tool_calls: choice.tool_calls
       });
       for (const call of choice.tool_calls) {
@@ -373,7 +455,6 @@ export async function runAiAssistant({
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          name,
           content: JSON.stringify(result)
         });
       }

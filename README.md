@@ -20,9 +20,13 @@ API задаётся через `VITE_API_URL` (`.env.example`). По умолч
   calling: `search_trips`, `get_trip_info`, `get_seat_map`, `get_my_tickets`,
   `get_refund_quote`, `get_refund_rules`). URL, модель и ключ задаются в настройках
   чата или через `VITE_AI_API_URL`, `VITE_AI_API_KEY`, `VITE_AI_MODEL`.
+- В настройках есть пресеты провайдеров (DeepSeek, OpenAI, OpenRouter, Ollama) и
+  кнопка «Проверить подключение». Для DeepSeek: URL `https://api.deepseek.com`,
+  модель `deepseek-chat` (сохранённые старые настройки с `gpt-4o-mini` и
+  `deepseek-reasoner` автоматически исправляются на `deepseek-chat`).
 - Без настроенной модели (или при ошибке/таймауте LLM) помощник отвечает встроенным
-  движком на правилах и данных API. Ключ хранится только в `localStorage` браузера;
-  для продакшена используйте серверный прокси.
+  движком на правилах и данных API; текст ошибки показывается в чате. Ключ хранится
+  только в `localStorage` браузера; для продакшена используйте серверный прокси.
 - Если API недоступен или демо-рейс отсутствует на сервере (404/422/5xx/сеть),
   демо-оплата создаёт билет локально (`kvitok.localTickets`). Локальные билеты
   подмешиваются к серверным, открываются офлайн и поддерживают возврат по правилам.
@@ -67,7 +71,7 @@ src/
 
 ```bash
 npm run lint      # ESLint 9 (flat config)
-npm test          # Vitest + Testing Library, 26 тестов
+npm test          # Vitest + Testing Library, 28 тестов
 npm run build
 ```
 

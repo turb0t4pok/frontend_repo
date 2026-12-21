@@ -8,7 +8,7 @@ import { parseAssistantMessage, QUICK_PROMPTS } from "../utils/assistant.js";
 import { dateKey, formatDate, formatPrice, formatTime, isPast, plural, statusLabel } from "../utils/format.js";
 import { useDocumentTitle } from "../hooks/useHashRoute.js";
 import { getRefundQuote } from "../api/kvitok.js";
-import { clearAiConfig, getAiConfig, isAiEnabled, runAiAssistant, saveAiConfig } from "../api/ai.js";
+import { AI_PRESETS, clearAiConfig, getAiConfig, isAiEnabled, runAiAssistant, saveAiConfig, suggestAiModel, testAiConnection } from "../api/ai.js";
 
 let messageId = 0;
 const nextId = () => (messageId += 1);
@@ -30,6 +30,7 @@ export default function AssistantPage() {
     const config = getAiConfig();
     return { apiUrl: config.apiUrl, model: config.model, apiKey: config.apiKey };
   });
+  const [aiStatus, setAiStatus] = useState(null);
   const aiEnabled = isAiEnabled(aiConfig);
   const scrollRef = useRef(null);
   const inputRef = useRef(null);
@@ -139,20 +140,57 @@ export default function AssistantPage() {
     }
   };
 
+  const applyAiPreset = (preset) => {
+    setAiForm((current) => ({ ...current, apiUrl: preset.apiUrl, model: preset.model }));
+    setAiStatus(null);
+  };
+
+  const updateAiUrl = (value) => {
+    setAiForm((current) => ({ ...current, apiUrl: value, model: suggestAiModel(value, current.model) }));
+    setAiStatus(null);
+  };
+
+  const updateAiModel = (value) => {
+    setAiForm((current) => ({ ...current, model: value }));
+    setAiStatus(null);
+  };
+
   const submitAiConfig = (event) => {
     event.preventDefault();
     const next = saveAiConfig(aiForm);
     setAiConfig(next);
     setAiForm({ apiUrl: next.apiUrl, model: next.model, apiKey: next.apiKey });
+    setAiStatus(null);
     reply(isAiEnabled(next)
       ? `AI-модель подключена: ${next.model}. Теперь отвечает языковая модель с доступом к данным KVITOK.`
       : "AI-модель отключена — отвечает встроенный помощник на правилах.");
+  };
+
+  const testAiConfig = async () => {
+    setAiStatus({ tone: "testing", text: "Проверяю подключение…" });
+    try {
+      const result = await testAiConnection({
+        apiUrl: aiForm.apiUrl,
+        model: aiForm.model,
+        apiKey: aiForm.apiKey
+      });
+      if (result.config) {
+        setAiForm({ apiUrl: result.config.apiUrl, model: result.config.model, apiKey: result.config.apiKey });
+      }
+      setAiStatus({
+        tone: "ok",
+        text: `Подключение работает: ${result.model}${result.reply ? ` · ответ модели: ${result.reply}` : ""}`
+      });
+    } catch (error) {
+      setAiStatus({ tone: "error", text: `Ошибка подключения: ${error.message}` });
+    }
   };
 
   const resetAiConfig = () => {
     const next = clearAiConfig();
     setAiConfig(next);
     setAiForm({ apiUrl: "", model: next.model, apiKey: "" });
+    setAiStatus(null);
     reply("AI-модель отключена — отвечает встроенный помощник на правилах.");
   };
 
@@ -230,14 +268,26 @@ export default function AssistantPage() {
           <details className="ai-config">
             <summary><Icon name="settings" size={14} /> {aiEnabled ? "Настройки AI" : "Подключить AI-модель"}</summary>
             <form className="ai-config__form" onSubmit={submitAiConfig}>
+              <div className="ai-presets" role="group" aria-label="Быстрый выбор провайдера">
+                {AI_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    className={`chip${aiForm.apiUrl === preset.apiUrl && aiForm.model === preset.model ? " is-active" : ""}`}
+                    onClick={() => applyAiPreset(preset)}
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
               <div className="field">
                 <label htmlFor="ai-url">API URL (OpenAI-совместимый)</label>
                 <input
                   id="ai-url"
                   className="input"
                   value={aiForm.apiUrl}
-                  onChange={(event) => setAiForm({ ...aiForm, apiUrl: event.target.value })}
-                  placeholder="https://api.openai.com/v1"
+                  onChange={(event) => updateAiUrl(event.target.value)}
+                  placeholder="https://api.deepseek.com"
                   autoComplete="off"
                 />
               </div>
@@ -247,8 +297,9 @@ export default function AssistantPage() {
                   id="ai-model"
                   className="input"
                   value={aiForm.model}
-                  onChange={(event) => setAiForm({ ...aiForm, model: event.target.value })}
-                  placeholder="gpt-4o-mini"
+                  onChange={(event) => updateAiModel(event.target.value)}
+                  onBlur={() => setAiForm((current) => ({ ...current, model: suggestAiModel(current.apiUrl, current.model) }))}
+                  placeholder="deepseek-chat"
                   autoComplete="off"
                 />
               </div>
@@ -259,14 +310,20 @@ export default function AssistantPage() {
                   className="input"
                   type="password"
                   value={aiForm.apiKey}
-                  onChange={(event) => setAiForm({ ...aiForm, apiKey: event.target.value })}
+                  onChange={(event) => { setAiForm({ ...aiForm, apiKey: event.target.value }); setAiStatus(null); }}
                   placeholder="sk-..."
                   autoComplete="off"
                 />
               </div>
-              <p className="field__hint">OpenAI, OpenRouter, Ollama или другой совместимый endpoint. Ключ хранится только в браузере. Без ключа/URL отвечает встроенный помощник на правилах.</p>
+              <p className="field__hint">DeepSeek: URL <code>https://api.deepseek.com</code>, модель <code>deepseek-chat</code> (reasoner не поддерживает функции). Также подойдут OpenAI, OpenRouter, Ollama и другие совместимые endpoint. Ключ хранится только в браузере.</p>
+              {aiStatus && (
+                <p className={`ai-config__status ai-config__status--${aiStatus.tone}`} role="status">{aiStatus.text}</p>
+              )}
               <div className="actions">
                 <button type="submit" className="btn btn--sm btn--primary">Сохранить</button>
+                <button type="button" className="btn btn--sm btn--ghost" onClick={testAiConfig} disabled={aiStatus?.tone === "testing" || !aiForm.apiUrl.trim()}>
+                  {aiStatus?.tone === "testing" ? "Проверяю…" : "Проверить подключение"}
+                </button>
                 {aiEnabled && <button type="button" className="btn btn--sm btn--ghost" onClick={resetAiConfig}>Отключить AI</button>}
               </div>
             </form>

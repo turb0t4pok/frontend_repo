@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import {
+  AI_PRESETS,
   buildSystemPrompt,
   clearAiConfig,
   completionsEndpoint,
   getAiConfig,
   isAiEnabled,
   runAiAssistant,
-  saveAiConfig
+  saveAiConfig,
+  suggestAiModel,
+  testAiConnection
 } from "./ai.js";
 
 function jsonResponse(data, status = 200) {
@@ -46,6 +49,73 @@ describe("AI assistant module", () => {
     const config = saveAiConfig({ apiKey: "sk-test", model: "" });
     expect(config.apiUrl).toBe("https://api.openai.com/v1");
     expect(config.model).toBe("gpt-4o-mini");
+  });
+
+  test("normalizes DeepSeek provider settings and heals old stored config", () => {
+    expect(AI_PRESETS.find((preset) => preset.id === "deepseek")).toMatchObject({
+      apiUrl: "https://api.deepseek.com",
+      model: "deepseek-chat"
+    });
+    expect(suggestAiModel("api.deepseek.com", "gpt-4o-mini")).toBe("deepseek-chat");
+    expect(suggestAiModel("https://api.deepseek.com/v1", "deepseek-reasoner")).toBe("deepseek-chat");
+    expect(suggestAiModel("https://api.deepseek.com", "deepseek-chat")).toBe("deepseek-chat");
+
+    window.localStorage.setItem("kvitok.aiConfig", JSON.stringify({
+      apiUrl: "https://api.deepseek.com",
+      apiKey: "sk-old",
+      model: "gpt-4o-mini"
+    }));
+    expect(getAiConfig()).toEqual({
+      apiUrl: "https://api.deepseek.com",
+      apiKey: "sk-old",
+      model: "deepseek-chat"
+    });
+
+    const saved = saveAiConfig({ apiUrl: "api.deepseek.com", apiKey: " Bearer sk-new ", model: "gpt-4o-mini" });
+    expect(saved).toEqual({
+      apiUrl: "https://api.deepseek.com",
+      apiKey: "sk-new",
+      model: "deepseek-chat"
+    });
+    expect(completionsEndpoint(saved.apiUrl)).toBe("https://api.deepseek.com/chat/completions");
+  });
+
+  test("tests the connection and reports readable provider errors", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      model: "deepseek-chat",
+      choices: [{ message: { role: "assistant", content: "OK" } }]
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await testAiConnection({ apiUrl: "api.deepseek.com", apiKey: "Bearer sk-test", model: "gpt-4o-mini" });
+    expect(result).toMatchObject({
+      ok: true,
+      model: "deepseek-chat",
+      reply: "OK",
+      config: { apiUrl: "https://api.deepseek.com", apiKey: "sk-test", model: "deepseek-chat" }
+    });
+    const [endpoint, options] = fetchMock.mock.calls[0];
+    expect(endpoint).toBe("https://api.deepseek.com/chat/completions");
+    expect(options.headers.Authorization).toBe("Bearer sk-test");
+    expect(JSON.parse(options.body).model).toBe("deepseek-chat");
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      error: { message: "Authentication Fails" }
+    }, 401)));
+    await expect(testAiConnection({
+      apiUrl: "https://api.deepseek.com",
+      apiKey: "sk-bad",
+      model: "deepseek-chat"
+    })).rejects.toThrow(/Неверный API-ключ или нет доступа \(401\).*Authentication Fails/);
+
+    vi.stubGlobal("fetch", vi.fn(async () => jsonResponse({
+      error: { message: "Model Not Exist" }
+    }, 400)));
+    await expect(testAiConnection({
+      apiUrl: "https://api.deepseek.com",
+      apiKey: "sk-test",
+      model: "custom-model"
+    })).rejects.toThrow(/проверьте модель «custom-model»/);
   });
 
   test("system prompt contains user context, policy and today's date", () => {
