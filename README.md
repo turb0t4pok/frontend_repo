@@ -14,6 +14,20 @@ npm run preview   # http://localhost:4173
 API задаётся через `VITE_API_URL` (`.env.example`). По умолчанию —
 `https://hci-10-backend-api-group-2.onrender.com`.
 
+## AI-помощник и демо-оплата
+
+- `#/assistant` подключается к OpenAI-совместимой LLM (Chat Completions + function
+  calling: `search_trips`, `get_trip_info`, `get_seat_map`, `get_my_tickets`,
+  `get_refund_quote`, `get_refund_rules`). URL, модель и ключ задаются в настройках
+  чата или через `VITE_AI_API_URL`, `VITE_AI_API_KEY`, `VITE_AI_MODEL`.
+- Без настроенной модели (или при ошибке/таймауте LLM) помощник отвечает встроенным
+  движком на правилах и данных API. Ключ хранится только в `localStorage` браузера;
+  для продакшена используйте серверный прокси.
+- Если API недоступен или демо-рейс отсутствует на сервере (404/422/5xx/сеть),
+  демо-оплата создаёт билет локально (`kvitok.localTickets`). Локальные билеты
+  подмешиваются к серверным, открываются офлайн и поддерживают возврат по правилам.
+  При недоступном API вход также создаёт локальную демо-сессию (`local-…`).
+
 ## Страницы
 
 | Маршрут | Экран |
@@ -25,7 +39,7 @@ API задаётся через `VITE_API_URL` (`.env.example`). По умолч
 | `#/tickets` | Предстоящие и архив |
 | `#/tickets/:id` | QR-билет, печать, возврат |
 | `#/login` | Вход/регистрация по e-mail |
-| `#/assistant` | AI-помощник (API + MCP tools) |
+| `#/assistant` | AI-помощник (LLM + function calling / правила + API) |
 | `#/help` | Возврат, FAQ, доступность, статус API |
 | `#/profile` | Аккаунт, тема, установка PWA, офлайн-кэш |
 
@@ -33,7 +47,7 @@ API задаётся через `VITE_API_URL` (`.env.example`). По умолч
 
 ```
 src/
-  api/            клиент REST API, нормализация, fallback/кэш
+  api/            клиент REST API, AI-помощник, локальные демо-билеты, fallback/кэш
   components/     UI-компоненты (SearchForm, TripCard, SeatMap, Modal, …)
   context/        Auth, Theme, Toast, Booking
   hooks/          hash-роутер, useAsync, online
@@ -43,7 +57,9 @@ src/
 ```
 
 - Токен хранится в `localStorage` (`kvitok.auth`), передаётся как `Bearer`.
-- Билеты кэшируются в `localStorage` (`kvitok.cache.tickets`) и в service worker.
+- Билеты кэшируются в `localStorage` (`kvitok.cache.tickets`) и в service worker;
+  локальные демо-билеты — в `kvitok.localTickets`.
+- Настройки LLM хранятся в `localStorage` (`kvitok.aiConfig`).
 - Service worker: network-first для API, cache-first для статики, offline.html.
 - PWA: `public/manifest.webmanifest`, иконки 192/512/maskable, shortcuts.
 
@@ -51,7 +67,7 @@ src/
 
 ```bash
 npm run lint      # ESLint 9 (flat config)
-npm test          # Vitest + Testing Library, 17 тестов
+npm test          # Vitest + Testing Library, 26 тестов
 npm run build
 ```
 
